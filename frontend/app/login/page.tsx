@@ -10,6 +10,7 @@ export default function LoginPage({
     <div className="pxl">
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
       <div className="pxl-box">
+        <img src="/logo-coka.png" alt="Arturo Coka Barriga — Operadores Logísticos de Comercio Exterior" className="pxl-brand" />
         <a href="/" className="pxl-logo">PANAMTRACK</a>
         <div className="pxl-eyebrow">Panamerican Tracking Dispatch · SENAE / ECUAPASS</div>
 
@@ -34,6 +35,7 @@ const CSS = `
   background:var(--black); color:var(--white); font-family:var(--din);
 }
 .pxl-box{ width:100%; max-width:380px; text-align:center; }
+.pxl-brand{ display:block; width:100%; max-width:300px; height:auto; margin:0 auto 26px; }
 .pxl-logo{ font-weight:700; font-size:22px; letter-spacing:0.14em; text-transform:uppercase; color:var(--white); text-decoration:none; display:inline-block; }
 .pxl-eyebrow{ font-size:10px; font-weight:700; letter-spacing:0.10em; text-transform:uppercase; color:var(--steel); margin:14px 0 30px; }
 .pxl-err{ border:1px solid var(--steel); color:var(--white); font-size:11px; letter-spacing:0.06em; padding:10px 12px; margin-bottom:20px; border-radius:4px; }
