@@ -58,28 +58,47 @@ function ExpiryEditor({
   const [text, setText] = useState(isoToDMY(iso));
   const [err, setErr] = useState(false);
 
+  // Valor ISO para el selector nativo (vacío si el texto aún no es una fecha válida).
+  const parsedNow = dmyToIso(text);
+  const pickerValue = typeof parsedNow === "string" ? parsedNow : "";
+
+  function saveIso(next: string | null) {
+    setErr(false);
+    if ((next ?? null) === (iso ?? null)) return; // sin cambios
+    onSave(next);
+  }
+
   function commit() {
     const parsed = dmyToIso(text);
     if (parsed === false) { setErr(true); return; }
-    setErr(false);
-    if ((parsed ?? null) === (iso ?? null)) return; // sin cambios
-    onSave(parsed);
+    saveIso(parsed);
   }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-      <input
-        type="text"
-        inputMode="numeric"
-        placeholder="dd/mm/aaaa"
-        value={text}
-        disabled={busy}
-        onChange={(e) => { setText(maskDMY(e.target.value)); setErr(false); }}
-        onBlur={commit}
-        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); (e.target as HTMLInputElement).blur(); } }}
-        style={{ fontSize: 12, width: 150, borderColor: err ? "var(--danger, #f87171)" : undefined }}
-        title="Fecha de vencimiento — escribe dd/mm/aaaa y presiona Enter"
-      />
+      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+        <input
+          type="text"
+          inputMode="numeric"
+          placeholder="dd/mm/aaaa"
+          value={text}
+          disabled={busy}
+          onChange={(e) => { setText(maskDMY(e.target.value)); setErr(false); }}
+          onBlur={commit}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); (e.target as HTMLInputElement).blur(); } }}
+          style={{ fontSize: 12, width: 120, borderColor: err ? "var(--danger, #f87171)" : undefined }}
+          title="Fecha de vencimiento — escribe dd/mm/aaaa y presiona Enter"
+        />
+        <input
+          type="date"
+          min="1970-01-01"
+          value={pickerValue}
+          disabled={busy}
+          onChange={(e) => { const isov = e.target.value; setText(isoToDMY(isov)); saveIso(isov || null); }}
+          style={{ fontSize: 12, width: 150 }}
+          title="Elegir del calendario (desde 01/01/1970)"
+        />
+      </div>
       {err ? <span style={{ fontSize: 11, color: "var(--danger, #f87171)" }}>Formato inválido (dd/mm/aaaa)</span> : null}
     </div>
   );
@@ -250,8 +269,14 @@ export function CustomerDocuments({
             </select>
           </label>
           <label className="field"><span>Vence (opcional)</span>
-            <input type="text" inputMode="numeric" placeholder="dd/mm/aaaa" value={addExpiry}
-              onChange={(e) => setAddExpiry(maskDMY(e.target.value))} style={{ width: 150 }} />
+            <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              <input type="text" inputMode="numeric" placeholder="dd/mm/aaaa" value={addExpiry}
+                onChange={(e) => setAddExpiry(maskDMY(e.target.value))} style={{ width: 120 }} />
+              <input type="date" min="1970-01-01"
+                value={typeof dmyToIso(addExpiry) === "string" ? (dmyToIso(addExpiry) as string) : ""}
+                onChange={(e) => setAddExpiry(isoToDMY(e.target.value))}
+                style={{ width: 150 }} title="Elegir del calendario (desde 01/01/1970)" />
+            </div>
           </label>
           <label className="field" style={{ minWidth: 200 }}><span>Archivo (PDF)</span>
             <input ref={addRef} type="file" accept={DOC_ACCEPT} />
