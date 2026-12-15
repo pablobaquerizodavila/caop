@@ -20,6 +20,71 @@ const DOC_LABELS: Record<string, string> = {
 const DOC_ACCEPT = ".pdf,.png,.jpg,.jpeg,application/pdf,image/*";
 const CANONICAL = ["RUC", "CEDULA", "APPOINTMENT"];
 
+/** ISO (aaaa-mm-dd) -> dd/mm/aaaa para mostrar/editar. */
+function isoToDMY(iso?: string | null): string {
+  if (!iso) return "";
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
+}
+
+/** Máscara: deja solo dígitos y los agrupa como dd/mm/aaaa. */
+function maskDMY(s: string): string {
+  const d = s.replace(/\D/g, "").slice(0, 8);
+  return [d.slice(0, 2), d.slice(2, 4), d.slice(4, 8)].filter(Boolean).join("/");
+}
+
+/** dd/mm/aaaa -> ISO aaaa-mm-dd. "" => null (borrar). Inválida => false. */
+function dmyToIso(s: string): string | null | false {
+  const t = s.trim();
+  if (!t) return null;
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
+  if (!m) return false;
+  const dd = +m[1], mm = +m[2], yy = +m[3];
+  const dt = new Date(yy, mm - 1, dd);
+  if (dt.getFullYear() !== yy || dt.getMonth() !== mm - 1 || dt.getDate() !== dd) return false;
+  return `${String(yy).padStart(4, "0")}-${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
+}
+
+/** Campo editable de fecha de vencimiento en formato dd/mm/aaaa (guarda al salir o Enter). */
+function ExpiryEditor({
+  iso,
+  busy,
+  onSave,
+}: {
+  iso?: string | null;
+  busy: boolean;
+  onSave: (iso: string | null) => void;
+}) {
+  const [text, setText] = useState(isoToDMY(iso));
+  const [err, setErr] = useState(false);
+
+  function commit() {
+    const parsed = dmyToIso(text);
+    if (parsed === false) { setErr(true); return; }
+    setErr(false);
+    if ((parsed ?? null) === (iso ?? null)) return; // sin cambios
+    onSave(parsed);
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+      <input
+        type="text"
+        inputMode="numeric"
+        placeholder="dd/mm/aaaa"
+        value={text}
+        disabled={busy}
+        onChange={(e) => { setText(maskDMY(e.target.value)); setErr(false); }}
+        onBlur={commit}
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); (e.target as HTMLInputElement).blur(); } }}
+        style={{ fontSize: 12, width: 150, borderColor: err ? "var(--danger, #f87171)" : undefined }}
+        title="Fecha de vencimiento — escribe dd/mm/aaaa y presiona Enter"
+      />
+      {err ? <span style={{ fontSize: 11, color: "var(--danger, #f87171)" }}>Formato inválido (dd/mm/aaaa)</span> : null}
+    </div>
+  );
+}
+
 /** Badge de vigencia según la fecha de vencimiento. */
 function ExpiryBadge({ expiry }: { expiry?: string | null }) {
   if (!expiry) return <span style={{ color: "var(--muted-2)", fontSize: 12 }}>— sin fecha —</span>;
@@ -75,7 +140,7 @@ export function CustomerDocuments({
     }
   }
 
-  async function saveExpiry(docId: string, value: string) {
+  async function saveExpiry(docId: string, value: string | null) {
     setBusy(docId + ":date");
     setMsg(null);
     try {
@@ -90,12 +155,18 @@ export function CustomerDocuments({
   async function add() {
     const file = addRef.current?.files?.[0];
     if (!file) { setMsg("Selecciona un archivo."); return; }
+    let isoExpiry: string | null = null;
+    if (addExpiry.trim()) {
+      const parsed = dmyToIso(addExpiry);
+      if (parsed === false) { setMsg("Fecha de vencimiento inválida (usa dd/mm/aaaa)."); return; }
+      isoExpiry = parsed;
+    }
     setBusy("add");
     setMsg(null);
     try {
       const fd = new FormData();
       fd.append("file", file, file.name);
-      if (addExpiry) fd.append("expiry_date", addExpiry);
+      if (isoExpiry) fd.append("expiry_date", isoExpiry);
       const r = await uploadCustomerDocument(customerId, addType, fd);
       setMsg(r.ok ? "Documento agregado." : `Error: ${r.error}`);
       if (r.ok && addRef.current) addRef.current.value = "";
@@ -129,13 +200,11 @@ export function CustomerDocuments({
                     <td>
                       {canEdit ? (
                         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                          <input
-                            type="date"
-                            defaultValue={v?.expiry_date ?? ""}
-                            disabled={busy === d.id + ":date"}
-                            onChange={(e) => saveExpiry(d.id, e.target.value)}
-                            style={{ fontSize: 12, width: 150 }}
-                            title="Fecha de vencimiento (se guarda al cambiar)"
+                          <ExpiryEditor
+                            key={v?.expiry_date ?? "none"}
+                            iso={v?.expiry_date}
+                            busy={busy === d.id + ":date"}
+                            onSave={(iso) => saveExpiry(d.id, iso)}
                           />
                           <ExpiryBadge expiry={v?.expiry_date} />
                         </div>
@@ -181,7 +250,8 @@ export function CustomerDocuments({
             </select>
           </label>
           <label className="field"><span>Vence (opcional)</span>
-            <input type="date" value={addExpiry} onChange={(e) => setAddExpiry(e.target.value)} />
+            <input type="text" inputMode="numeric" placeholder="dd/mm/aaaa" value={addExpiry}
+              onChange={(e) => setAddExpiry(maskDMY(e.target.value))} style={{ width: 150 }} />
           </label>
           <label className="field" style={{ minWidth: 200 }}><span>Archivo (PDF)</span>
             <input ref={addRef} type="file" accept={DOC_ACCEPT} />
